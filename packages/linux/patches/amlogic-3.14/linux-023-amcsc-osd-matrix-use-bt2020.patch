@@ -1,0 +1,25 @@
+diff --git a/drivers/amlogic/amvecm/amcsc.c b/drivers/amlogic/amvecm/amcsc.c
+--- a/drivers/amlogic/amvecm/amcsc.c
++++ b/drivers/amlogic/amvecm/amcsc.c
+@@ -3209,8 +3209,8 @@
+ 		/* for OSD */
+ 		if (get_cpu_type() > MESON_CPU_MAJOR_ID_GXTVBB)
+ 			prepare_customer_matrix(
+-				&master_info->primaries,
+-				&master_info->white_point,
++				&bt2020_primaries,
++				&bt2020_white_point,
+ 				vinfo, &osd_m, 1);
+ 		need_adjust_contrast_saturation |= 1;
+ 	} else {
+@@ -3409,8 +3409,8 @@
+ 				pr_csc("\tMaster_display_colour available.\n");
+ 				print_primaries_info(master_info);
+ 				prepare_customer_matrix(
+-					&master_info->primaries,
+-					&master_info->white_point,
++					&bt2020_primaries,
++					&bt2020_white_point,
+ 					vinfo, &osd_m, 1);
+ 			} else {
+ 				pr_csc("\tNo master_display_colour.\n");
