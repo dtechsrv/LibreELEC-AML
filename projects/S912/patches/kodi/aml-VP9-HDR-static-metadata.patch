@@ -1,0 +1,133 @@
+diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/AMLCodec.cpp b/xbmc/cores/VideoPlayer/DVDCodecs/Video/AMLCodec.cpp
+--- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/AMLCodec.cpp
++++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/AMLCodec.cpp
+@@ -1710,6 +1710,14 @@
+   // translate from generic to firmware version dependent
+   m_dll->codec_init_para(&am_private->gcodec, &am_private->vcodec);
+ 
++  // pass the HDR static metadata (VP9: container only) to the vdec before it is initialized
++  if (am_private->video_format == VFORMAT_VP9 && !m_hints.hdr_config.empty())
++  {
++    am_private->vcodec.config     = m_hints.hdr_config.c_str();
++    am_private->vcodec.config_len = m_hints.hdr_config.size() + 1;
++    CLog::Log(LOGNOTICE, "CAMLCodec::OpenDecoder - VP9 HDR config: %s", m_hints.hdr_config.c_str());
++  }
++
+   int ret = m_dll->codec_init(&am_private->vcodec);
+   if (ret != CODEC_ERROR_NONE)
+   {
+diff --git a/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemux.h b/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemux.h
+--- a/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemux.h
++++ b/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemux.h
+@@ -151,6 +151,7 @@
+   int iBitsPerPixel;
+   int iBitRate;
+   std::string stereo_mode; // expected stereo mode
++  std::string hdr_config; // HDR static metadata as "key:value;" config string for the decoder
+ };
+ 
+ class CDemuxStreamAudio : public CDemuxStream
+diff --git a/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp b/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp
+--- a/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp
++++ b/xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemuxFFmpeg.cpp
+@@ -50,6 +50,7 @@
+ 
+ extern "C" {
+ #include <libavutil/dict.h>
++#include <libavutil/mastering_display_metadata.h>
+ #include <libavutil/opt.h>
+ }
+ 
+@@ -1569,6 +1570,44 @@
+         if (!stereoMode.empty())
+           st->stereo_mode = stereoMode;
+ 
++        // HDR static metadata (VP9 carries it in the container only), as config string for the decoder
++        {
++          int sd_size = 0;
++          const uint8_t* sd = av_stream_get_side_data(pStream, AV_PKT_DATA_MASTERING_DISPLAY_METADATA, &sd_size);
++          const AVMasteringDisplayMetadata* md = (sd && sd_size >= static_cast<int>(sizeof(AVMasteringDisplayMetadata))) ?
++            reinterpret_cast<const AVMasteringDisplayMetadata*>(sd) : nullptr;
++          sd_size = 0;
++          sd = av_stream_get_side_data(pStream, AV_PKT_DATA_CONTENT_LIGHT_LEVEL, &sd_size);
++          const AVContentLightMetadata* cll = (sd && sd_size >= static_cast<int>(sizeof(AVContentLightMetadata))) ?
++            reinterpret_cast<const AVContentLightMetadata*>(sd) : nullptr;
++
++          if (md && (md->has_primaries || md->has_luminance))
++          {
++            // units: primaries/white point 0.00002, luminance 0.0001 cd/m2 (same as the HEVC SEI)
++            std::string cfg = "HDRStaticInfo:1;";
++            if (md->has_primaries)
++              cfg += StringUtils::Format("mR.x:%d;mR.y:%d;mG.x:%d;mG.y:%d;mB.x:%d;mB.y:%d;mW.x:%d;mW.y:%d;",
++                static_cast<int>(lround(av_q2d(md->display_primaries[0][0]) * 50000)),
++                static_cast<int>(lround(av_q2d(md->display_primaries[0][1]) * 50000)),
++                static_cast<int>(lround(av_q2d(md->display_primaries[1][0]) * 50000)),
++                static_cast<int>(lround(av_q2d(md->display_primaries[1][1]) * 50000)),
++                static_cast<int>(lround(av_q2d(md->display_primaries[2][0]) * 50000)),
++                static_cast<int>(lround(av_q2d(md->display_primaries[2][1]) * 50000)),
++                static_cast<int>(lround(av_q2d(md->white_point[0]) * 50000)),
++                static_cast<int>(lround(av_q2d(md->white_point[1]) * 50000)));
++            if (md->has_luminance)
++              cfg += StringUtils::Format("mMaxDL:%d;mMinDL:%d;",
++                static_cast<int>(lround(av_q2d(md->max_luminance) * 10000)),
++                static_cast<int>(lround(av_q2d(md->min_luminance) * 10000)));
++            if (cll)
++              cfg += StringUtils::Format("mMaxCLL:%u;mMaxFALL:%u;", cll->MaxCLL, cll->MaxFALL);
++            if (pStream->codecpar->color_trc == AVCOL_TRC_SMPTE2084 ||
++                pStream->codecpar->color_trc == AVCOL_TRC_ARIB_STD_B67)
++              cfg += StringUtils::Format("mTransfer:%d;", static_cast<int>(pStream->codecpar->color_trc));
++            st->hdr_config = cfg;
++          }
++        }
++
+ 
+         if ( m_pInput->IsStreamType(DVDSTREAM_TYPE_DVD) )
+         {
+diff --git a/xbmc/cores/VideoPlayer/DVDStreamInfo.cpp b/xbmc/cores/VideoPlayer/DVDStreamInfo.cpp
+--- a/xbmc/cores/VideoPlayer/DVDStreamInfo.cpp
++++ b/xbmc/cores/VideoPlayer/DVDStreamInfo.cpp
+@@ -56,6 +56,7 @@
+   forced_aspect = false;
+   bitsperpixel = 0;
+   stereo_mode.clear();
++  hdr_config.clear();
+ 
+   channels   = 0;
+   samplerate = 0;
+@@ -98,7 +99,8 @@
+   ||  forced_aspect != right.forced_aspect
+   ||  bitsperpixel != right.bitsperpixel
+   ||  vfr      != right.vfr
+-  ||  stereo_mode != right.stereo_mode ) return false;
++  ||  stereo_mode != right.stereo_mode
++  ||  hdr_config != right.hdr_config ) return false;
+ 
+   // AUDIO
+   if( channels      != right.channels
+@@ -176,6 +178,7 @@
+   vfr = right.vfr;
+   codecOptions = right.codecOptions;
+   stereo_mode = right.stereo_mode;
++  hdr_config = right.hdr_config;
+ 
+   // AUDIO
+   channels      = right.channels;
+@@ -237,6 +240,7 @@
+     orientation = stream->iOrientation;
+     bitsperpixel = stream->iBitsPerPixel;
+     stereo_mode = stream->stereo_mode;
++    hdr_config = stream->hdr_config;
+   }
+   else if (right.type == STREAM_SUBTITLE)
+   {
+diff --git a/xbmc/cores/VideoPlayer/DVDStreamInfo.h b/xbmc/cores/VideoPlayer/DVDStreamInfo.h
+--- a/xbmc/cores/VideoPlayer/DVDStreamInfo.h
++++ b/xbmc/cores/VideoPlayer/DVDStreamInfo.h
+@@ -60,6 +60,7 @@
+   int orientation; // orientation of the video in degrees counter clockwise
+   int bitsperpixel;
+   std::string stereo_mode; // stereoscopic 3d mode
++  std::string hdr_config; // HDR static metadata as "key:value;" config string for the decoder
+ 
+   // AUDIO
+   int channels;
