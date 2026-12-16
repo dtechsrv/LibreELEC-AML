@@ -1,0 +1,90 @@
+diff --git a/amcodec/codec/codec_ctrl.c b/amcodec/codec/codec_ctrl.c
+index 61343c4..4f739cd 100755
+--- a/amcodec/codec/codec_ctrl.c
++++ b/amcodec/codec/codec_ctrl.c
+@@ -725,6 +725,11 @@ int codec_init(codec_para_t *pcodec)
+         return -CODEC_ERROR_SET_BUFSIZE_FAILED;
+     }
+ 
++    if (pcodec->config && pcodec->config_len > 0) {
++        /* non fatal: older amstream drivers do not know this command */
++        codec_h_set_configs(pcodec->handle, pcodec->config, pcodec->config_len);
++    }
++
+     ret = codec_h_ioctl(pcodec->handle, AMSTREAM_IOC_SET, AMSTREAM_PORT_INIT, 0);
+     if (ret != 0) {
+ 
+diff --git a/amcodec/codec/codec_h_ctrl.c b/amcodec/codec/codec_h_ctrl.c
+index b7dc67b..5a5581b 100755
+--- a/amcodec/codec/codec_h_ctrl.c
++++ b/amcodec/codec/codec_h_ctrl.c
+@@ -352,6 +352,23 @@ static int codec_h_ioctl_set_ptr(CODEC_HANDLE h, int subcmd, unsigned long param
+     }
+     return 0;
+ }
++/* Pass a decoder config string to the vdec; must be called before PORT_INIT. */
++int codec_h_set_configs(CODEC_HANDLE h, const char *config, int len)
++{
++    struct am_ioctl_parm_ptr parm;
++    int r;
++
++    memset(&parm, 0, sizeof(parm));
++    parm.cmd = AMSTREAM_SET_PTR_CONFIGS;
++    parm.pointer = (void *)config;
++    parm.len = len;
++    r = ioctl(h, AMSTREAM_IOC_SET_PTR, (unsigned long)&parm);
++    if (r < 0) {
++        CODEC_PRINT("codec_h_set_configs failed,handle=%d,len=%d,errno=%d\n", h, len, errno);
++        return r;
++    }
++    return 0;
++}
+ static int codec_h_ioctl_get(CODEC_HANDLE h, int subcmd, unsigned long paramter)
+ {
+     int r;
+diff --git a/amcodec/codec/codec_h_ctrl.h b/amcodec/codec/codec_h_ctrl.h
+index b566170..a9a5ff7 100755
+--- a/amcodec/codec/codec_h_ctrl.h
++++ b/amcodec/codec/codec_h_ctrl.h
+@@ -48,6 +48,7 @@ int codec_h_close(CODEC_HANDLE h);
+ int codec_h_write(CODEC_HANDLE , void *, int);
+ int codec_h_read(CODEC_HANDLE, void *, int);
+ int codec_h_control(CODEC_HANDLE h, int cmd, unsigned long paramter);
++int codec_h_set_configs(CODEC_HANDLE h, const char *config, int len);
+ void codec_h_set_support_new_cmd(int value);
+ int codec_h_is_support_new_cmd();
+ 
+diff --git a/amcodec/include/amports/amstream.h b/amcodec/include/amports/amstream.h
+index aa1f32d..8319f27 100755
+--- a/amcodec/include/amports/amstream.h
++++ b/amcodec/include/amports/amstream.h
+@@ -324,6 +324,7 @@ struct userdata_poc_info_t {
+ #define AMSTREAM_SET_EX_VIDEO_CROP 0x261
+ /*  amstream set ptr cmd */
+ #define AMSTREAM_SET_PTR_AUDIO_INFO 0x300
++#define AMSTREAM_SET_PTR_CONFIGS 0x301
+ 
+ /*  amstream get cmd */
+ #define AMSTREAM_GET_SUB_LENGTH 0x800
+@@ -406,7 +407,7 @@ struct am_ioctl_parm_ptr {
+         char data[8];
+     };
+     unsigned int cmd;
+-    char reserved[4];
++    unsigned int len;
+ };
+ 
+ void set_vdec_func(int (*vdec_func)(struct vdec_status *));
+diff --git a/amcodec/include/codec_type.h b/amcodec/include/codec_type.h
+index 0fb5654..b252331 100755
+--- a/amcodec/include/codec_type.h
++++ b/amcodec/include/codec_type.h
+@@ -96,6 +96,8 @@ unsigned int noblock:
+ 	int dspdec_not_supported;//check some profile that audiodsp decoder can not support,we switch to arm decoder
+ 	int switch_audio_flag;		//<switch audio flag switching(1) else(0)
+     int automute_flag;
++    const char *config;         ///< decoder config string (e.g. HDR static info), set before codec_init()
++    int config_len;             ///< length of config including the terminating NUL
+ } codec_para_t;
+ 
+ typedef struct 
