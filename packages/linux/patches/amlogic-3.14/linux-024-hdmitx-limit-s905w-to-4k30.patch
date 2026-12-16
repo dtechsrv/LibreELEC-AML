@@ -1,0 +1,49 @@
+diff --git a/drivers/amlogic/hdmi/hdmi_tx_20/hdmi_tx_main.c b/drivers/amlogic/hdmi/hdmi_tx_20/hdmi_tx_main.c
+index c0bb9a6..bdbf7b8 100644
+--- a/drivers/amlogic/hdmi/hdmi_tx_20/hdmi_tx_main.c
++++ b/drivers/amlogic/hdmi/hdmi_tx_20/hdmi_tx_main.c
+@@ -1326,6 +1326,19 @@ const char *disp_mode_t[] = {
+ };
+ 
+ /**/
++/* 2160p50/60 and smpte50/60 (including the 420 variants) */
++static int is_4k50_fmt(const char *mode)
++{
++	return !strncmp(mode, "2160p50", 7) || !strncmp(mode, "2160p60", 7) ||
++		!strncmp(mode, "smpte50", 7) || !strncmp(mode, "smpte60", 7);
++}
++
++/* S905W: HDMI output is limited to 2160p30 */
++static bool hdmitx_limited_4k30(void)
++{
++	return is_meson_gxl_package_905W();
++}
++
+ static ssize_t show_disp_cap(struct device *dev,
+ 	struct device_attribute *attr, char *buf)
+ {
+@@ -1337,6 +1350,8 @@ static ssize_t show_disp_cap(struct device *dev,
+ 		pos += snprintf(buf+pos, PAGE_SIZE, "null edid\n");
+ 	} else {
+ 		for (i = 0; disp_mode_t[i]; i++) {
++			if (hdmitx_limited_4k30() && is_4k50_fmt(disp_mode_t[i]))
++				continue;
+ 			vic = hdmitx_edid_get_VIC(&hdmitx_device,
+ 				disp_mode_t[i], 0);
+ 		if (vic != HDMI_Unkown) {
+diff --git a/include/linux/amlogic/cpu_version.h b/include/linux/amlogic/cpu_version.h
+index 86eb369..be431a1 100644
+--- a/include/linux/amlogic/cpu_version.h
++++ b/include/linux/amlogic/cpu_version.h
+@@ -162,6 +162,11 @@ static inline bool is_meson_gxl_package_905M2(void)
+ 	return is_meson_gxl_cpu() && package_id_is(0xe0);
+ }
+ 
++static inline bool is_meson_gxl_package_905W(void)
++{
++	return is_meson_gxl_cpu() && package_id_is(0xa0);
++}
++
+ static inline bool is_meson_gxm_cpu(void)
+ {
+ 	return get_cpu_type() == MESON_CPU_MAJOR_ID_GXM;
