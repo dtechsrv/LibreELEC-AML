@@ -1,0 +1,173 @@
+diff --git a/drivers/amlogic/amports/vvp9.c b/drivers/amlogic/amports/vvp9.c
+--- a/drivers/amlogic/amports/vvp9.c
++++ b/drivers/amlogic/amports/vvp9.c
+@@ -49,6 +49,34 @@
+ 
+ #include "vdec.h"
+ #include "amvdec.h"
++#include "config_parser.h"
++
++#define VP9_VIDEO_SIGNAL_TYPE_AVAILABLE_MASK	0x20000000
++/* BT.2020 / SMPTE ST 2084, same layout as video_signal_type */
++#define VP9_HDR10_SIGNAL_TYPE	((1 << 29) | (5 << 26) | (1 << 24) | \
++				(9 << 16) | (16 << 8) | 9)
++
++/*
++ * 1: a 10 bit stream without HDR metadata from the player (e.g. addon
++ * streams) is handled as HDR10 with the default values below, 8 bit
++ * streams always stay SDR.
++ */
++static uint hdr10_default = 1;
++module_param(hdr10_default, uint, 0664);
++MODULE_PARM_DESC(hdr10_default, "\n vp9 default HDR10 for 10 bit streams without metadata\n");
++
++/* BT.2020 primaries (G, B, R), D65, 1000 / 0.005 nit, CLL 1000 / 400 */
++static const struct vframe_master_display_colour_s vp9_hdr10_default_dp = {
++	.present_flag = 1,
++	.primaries = { { 8500, 39850 }, { 6550, 2300 }, { 35400, 14600 } },
++	.white_point = { 15635, 16450 },
++	.luminance = { 10000000, 50 },
++	.content_light_level = {
++		.present_flag = 1,
++		.max_content = 1000,
++		.max_pic_average = 400,
++	},
++};
+ 
+ #define MIX_STREAM_SUPPORT
+ #define SUPPORT_4K2K
+@@ -1200,6 +1228,8 @@
+ 	unsigned int losless_comp_body_size;
+ 
+ 	u32 video_signal_type;
++	struct vframe_master_display_colour_s vf_dp;
++	u8 hdr10_default_logged;
+ 
+ 	int pts_mode;
+ 	int last_lookup_pts;
+@@ -4782,7 +4812,7 @@
+ 	pts_unstable = ((unsigned long)(pbi->vvp9_amstream_dec_info.param)
+ 			& 0x40) >> 6;
+ 
+-	pbi->video_signal_type = 0;
++	/* pbi is zeroed in probe, keep what vp9_parse_hdr_config() set */
+ 	video_signal_type = pbi->video_signal_type;
+ 
+ 	if ((debug & VP9_DEBUG_SEND_PARAM_WITH_REG) == 0) {
+@@ -4974,7 +5004,8 @@
+ }
+ 
+ 
+-static void set_frame_info(struct VP9Decoder_s *pbi, struct vframe_s *vf)
++static void set_frame_info(struct VP9Decoder_s *pbi, struct vframe_s *vf,
++			   int bit_depth)
+ {
+ 	unsigned int ar;
+ 
+@@ -4985,6 +5016,21 @@
+ 	ar = min_t(u32, pbi->frame_ar, DISP_RATIO_ASPECT_RATIO_MAX);
+ 	vf->ratio_control = (ar << DISP_RATIO_ASPECT_RATIO_BIT);
+ 
++	vf->prop.master_display_colour = pbi->vf_dp;
++	if (pbi->video_signal_type & VP9_VIDEO_SIGNAL_TYPE_AVAILABLE_MASK) {
++		vf->signal_type = pbi->video_signal_type;
++	} else if (hdr10_default && bit_depth == VPX_BITS_10) {
++		vf->prop.master_display_colour = vp9_hdr10_default_dp;
++		vf->signal_type = VP9_HDR10_SIGNAL_TYPE;
++		if (!pbi->hdr10_default_logged) {
++			pbi->hdr10_default_logged = 1;
++			pr_info("vp9 hdr: default HDR10 (10 bit, no metadata), signal_type 0x%x\n",
++				VP9_HDR10_SIGNAL_TYPE);
++		}
++	} else {
++		vf->signal_type = 0;
++	}
++
+ 	return;
+ }
+ 
+@@ -5246,7 +5292,7 @@
+ 		vf->type |= VIDTYPE_VIU_NV21;
+ 		vf->canvas0Addr = vf->canvas1Addr = spec2canvas(pic_config);
+ #endif
+-		set_frame_info(pbi, vf);
++		set_frame_info(pbi, vf, pic_config->bit_depth);
+ 		/* if((vf->width!=pic_config->width)|
+ 			(vf->height!=pic_config->height)) */
+ 		/* pr_info("aaa: %d/%d, %d/%d\n",
+@@ -6194,6 +6240,57 @@
+ 	}
+ 	return 0;
+ }
++#define VP9_CFG_INT(key, dst) do { \
++	if (get_config_int(cfg, key, &v) == 0) \
++		(dst) = v; \
++} while (0)
++
++/*
++ * HDR static metadata is not part of the VP9 bitstream, it comes from the
++ * container, so the player passes it in the config string
++ * (AMSTREAM_SET_PTR_CONFIGS). Units are the same as in the HEVC SEI:
++ * primaries/white point 0.00002, max luminance 0.0001 cd/m2, min 0.0001.
++ */
++static void vp9_parse_hdr_config(struct VP9Decoder_s *pbi, const char *cfg)
++{
++	struct vframe_master_display_colour_s *dp = &pbi->vf_dp;
++	int v = 0;
++	int transfer = 16; /* SMPTE ST 2084 */
++
++	if (!cfg || get_config_int(cfg, "HDRStaticInfo", &v) != 0 || v != 1)
++		return;
++
++	memset(dp, 0, sizeof(*dp));
++	dp->present_flag = 1;
++
++	VP9_CFG_INT("mG.x", dp->primaries[0][0]);
++	VP9_CFG_INT("mG.y", dp->primaries[0][1]);
++	VP9_CFG_INT("mB.x", dp->primaries[1][0]);
++	VP9_CFG_INT("mB.y", dp->primaries[1][1]);
++	VP9_CFG_INT("mR.x", dp->primaries[2][0]);
++	VP9_CFG_INT("mR.y", dp->primaries[2][1]);
++	VP9_CFG_INT("mW.x", dp->white_point[0]);
++	VP9_CFG_INT("mW.y", dp->white_point[1]);
++	VP9_CFG_INT("mMaxDL", dp->luminance[0]);
++	VP9_CFG_INT("mMinDL", dp->luminance[1]);
++	VP9_CFG_INT("mMaxCLL", dp->content_light_level.max_content);
++	VP9_CFG_INT("mMaxFALL", dp->content_light_level.max_pic_average);
++	dp->content_light_level.present_flag = 1;
++	if (get_config_int(cfg, "mTransfer", &v) == 0 && v != 0)
++		transfer = v;
++
++	pbi->video_signal_type = (1 << 29)	/* signal type available */
++			| (5 << 26)		/* unspecified video format */
++			| (0 << 25)		/* limited range */
++			| (1 << 24)		/* colour description present */
++			| (9 << 16)		/* BT.2020 primaries */
++			| (transfer << 8)	/* transfer characteristics */
++			| (9 << 0);		/* BT.2020 non-const matrix */
++
++	pr_info("vp9 hdr: config, signal_type 0x%x, maxDL %u minDL %u\n",
++		pbi->video_signal_type, dp->luminance[0], dp->luminance[1]);
++}
++
+ static int amvdec_vp9_probe(struct platform_device *pdev)
+ {
+ 	struct vdec_s *pdata = *(struct vdec_s **)pdev->dev.platform_data;
+@@ -6246,6 +6343,8 @@
+ #endif
+ 	pdata->dec_status = vvp9_dec_status;
+ 
++	vp9_parse_hdr_config(pbi, pdata->config_len ? pdata->config : NULL);
++
+ 	vvp9_vdec_info_init();
+ 
+ 	if (vvp9_init(pbi) < 0) {
+@@ -6727,6 +6826,8 @@
+ 
+ 	pbi->cma_dev = pdata->cma_dev;
+ 
++	vp9_parse_hdr_config(pbi, pdata->config_len ? pdata->config : NULL);
++
+ 	if (vvp9_init(pbi) < 0) {
+ 		pr_info("\namvdec_vp9 init failed.\n");
+ 		vp9_local_uninit(pbi);
