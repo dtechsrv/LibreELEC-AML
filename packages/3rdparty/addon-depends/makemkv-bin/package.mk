@@ -3,8 +3,8 @@
 # Copyright (C) 2022-present Gabor Dee (dee.gabor@gmail.com)
 
 PKG_NAME="makemkv-bin"
-PKG_VERSION="2.0.0"
-PKG_SHA256="f1265e74875a186efdfbbbec7459a64e969033515e53cbc4d805f0a374f0a124"
+PKG_VERSION="2.1.0"
+PKG_SHA256="4f8b9d23bca6721193faf65be88acfa02513a7a683cb4deaf87cf17170c51b79"
 PKG_ARCH="any"
 PKG_LICENSE="OSS"
 PKG_SITE="https://www.makemkv.com/"
