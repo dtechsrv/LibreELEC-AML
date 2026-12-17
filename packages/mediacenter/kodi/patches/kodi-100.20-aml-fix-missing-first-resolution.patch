@@ -1,0 +1,24 @@
+--- a/xbmc/windowing/amlogic/WinSystemAmlogic.cpp	2026-12-17 07:44:04.318363186 +0000
++++ b/xbmc/windowing/amlogic/WinSystemAmlogic.cpp	2026-12-17 07:44:04.357298545 +0000
+@@ -193,7 +193,9 @@
+   }
+ 
+   RESOLUTION ResDesktop = RES_INVALID;
+-  RESOLUTION res_index  = RES_DESKTOP;
++  RESOLUTION res_index  = RES_CUSTOM;
++
++  CDisplaySettings::GetInstance().ClearCustomResolutions();
+ 
+   for (size_t i = 0; i < resolutions.size(); i++)
+   {
+@@ -240,6 +242,10 @@
+ 
+     CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = CDisplaySettings::GetInstance().GetResolutionInfo(ResDesktop);
+   }
++  else if (!resolutions.empty())
++  {
++    CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = CDisplaySettings::GetInstance().GetResolutionInfo(RES_CUSTOM);
++  }
+ }
+ 
+ bool CWinSystemAmlogic::Hide()
