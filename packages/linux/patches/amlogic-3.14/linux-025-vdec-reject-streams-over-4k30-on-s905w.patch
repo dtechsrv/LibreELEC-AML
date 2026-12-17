@@ -1,0 +1,42 @@
+diff --git a/drivers/amlogic/amports/vdec.c b/drivers/amlogic/amports/vdec.c
+--- a/drivers/amlogic/amports/vdec.c
++++ b/drivers/amlogic/amports/vdec.c
+@@ -950,6 +950,24 @@
+ #endif
+ }
+ 
++/*
++ * S905W: the decoders can handle only up to 4K30, do not start a stream
++ * with a higher pixel rate (the hw decoder is not able to cope with it).
++ * rate is the frame duration in 1/96000 s units.
++ */
++static bool vdec_stream_over_4k30(struct vdec_s *vdec)
++{
++	struct dec_sysinfo *si = vdec->sys_info;
++	u64 pix;
++
++	if (!is_meson_gxl_package_905W() || !si || !si->rate)
++		return false;
++
++	/* width * height * 96000 / rate > 4096 * 2176 * 30 */
++	pix = (u64)si->width * si->height * 96000ULL;
++	return pix > 4096ULL * 2176ULL * 30ULL * si->rate;
++}
++
+ /* register vdec_device
+  * create output, vfm or create ionvideo output
+  */
+@@ -974,6 +992,13 @@
+ 		is_4k = 0;
+ 	}
+ 
++	if (vdec_stream_over_4k30(vdec)) {
++		pr_err("vdec_init: %ux%u rate %u exceeds 4K30, not supported\n",
++			vdec->sys_info->width, vdec->sys_info->height,
++			vdec->sys_info->rate);
++		return -EINVAL;
++	}
++
+ 	dev_name = get_dev_name(vdec_single(vdec), vdec->format);
+ 
+ 	if (dev_name == NULL)
