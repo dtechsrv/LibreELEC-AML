@@ -14,7 +14,14 @@ for arg in $(cat /proc/cmdline); do
   esac
 done
 
-echo "$hdmimode" > /sys/class/display/mode
+# Switch to the HDMI mode only if an HDMI sink is connected (hpd_state is 1,
+# the EDID may be empty or broken), otherwise keep the CVBS mode set by u-boot
+display_mode=$(cat /sys/class/display/mode)
+if [ "$(cat /sys/class/amhdmitx/amhdmitx0/hpd_state)" = "1" ]; then
+  echo "$hdmimode" > /sys/class/display/mode
+else
+  hdmimode="$display_mode"
+fi
 
 # Enable first framebuffer
 echo 0 > /sys/class/graphics/fb0/blank
@@ -93,3 +100,5 @@ fbset -fb /dev/fb0 -g $xRes $yRes $vXRes $vYRes $bpp;
 # Include deinterlacer into default VFM map
 echo rm default > /sys/class/vfm/map
 echo add default decoder ppmgr deinterlace amvideo > /sys/class/vfm/map
+
+echo 1 > /sys/devices/system/cpu/cpufreq/ondemand/io_is_busy
