@@ -22,6 +22,9 @@ for arg in $(cat /proc/cmdline); do
     hdmimode=*)
       hdmimode=${arg#*=}
       ;;
+    cvbsmode=*)
+      cvbsmode=${arg#*=}
+      ;;
   esac
 done
 
@@ -40,6 +43,10 @@ fi
 if [ "$(cat /sys/class/amhdmitx/amhdmitx0/hpd_state)" != "0" ] && [ "$display_mode" != "$hdmimode" ]; then
   echo "$hdmimode" > /sys/class/display/mode
   display_mode="$hdmimode"
+elif [ "$(cat /sys/class/amhdmitx/amhdmitx0/hpd_state)" = "0" ] && [ "${cvbsmode%cvbs}" != "$cvbsmode" ] && [ "$display_mode" != "$cvbsmode" ]; then
+  # No HDMI display: use the CVBS mode from the kernel command line
+  echo "$cvbsmode" > /sys/class/display/mode
+  display_mode="$cvbsmode"
 fi
 
 # Set framebuffer geometry to match the resolution
