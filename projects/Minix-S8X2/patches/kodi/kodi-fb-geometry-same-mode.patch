@@ -1,0 +1,12 @@
+--- a/xbmc/utils/AMLUtils.cpp
++++ b/xbmc/utils/AMLUtils.cpp
+@@ -556,7 +556,9 @@
+   }
+   else if (cur_mode == mode)
+   {
+-    // Don't set the same mode as current
++    // Don't set the same mode as current, but still apply the framebuffer
++    // geometry, because InitWindowSystem() resets it to 1920x1080
++    aml_set_framebuffer_resolution(res, framebuffer_name);
+     return true;
+   }
