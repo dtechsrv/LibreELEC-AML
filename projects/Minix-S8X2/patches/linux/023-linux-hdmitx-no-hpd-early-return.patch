@@ -1,0 +1,21 @@
+--- a/drivers/amlogic/hdmi/hdmi_tx/hdmi_tx.c
++++ b/drivers/amlogic/hdmi/hdmi_tx/hdmi_tx.c
+@@ -380,11 +380,15 @@
+ 
+     memset(mode, 0, 10);
+ 
+-    // if HDMI plug-out, directly return
++    // If HDMI is plugged out, still set the mode: returning here leaves the
++    // ENCP/HDMI TX pixel clock gated, so there is no vsync interrupt at all
++    // (like the hdmi_tx_20 driver on amlogic-3.14, which has no such check).
++    // The VIC left in the AVI packet by the bootloader is not valid without a
++    // sink, so do not take the "ALREADY init VIC" shortcut below, because it
++    // would skip enabling the clocks.
+     if(!(hdmitx_device.HWOp.CntlMisc(&hdmitx_device, MISC_HPD_GPI_ST, 0))) {
+         hdmi_print(ERR, HPD "HPD deassert!\n");
+-        hdmitx_device.HWOp.CntlMisc(&hdmitx_device, MISC_TMDS_PHY_OP, TMDS_PHY_DISABLE);
+-        return -1;
++        vic_ready = HDMI_Unkown;
+     }
+ 
+     // get current vinfo
