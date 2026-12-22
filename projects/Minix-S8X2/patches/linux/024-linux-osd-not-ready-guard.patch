@@ -1,0 +1,46 @@
+diff -urN a/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c b/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c
+--- a/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c
++++ b/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c
+@@ -217,6 +217,12 @@
+         return 0;    //  MID
+     }
+ 
++    // The OSD driver is not initialized yet, try again at the next hpd event
++    // (the logo driver sets the mode later anyway)
++    if(!osd_hw_is_ready(plogo->para.output_dev_type)) {
++        return 1;
++    }
++
+     printk("hdmi detect: %s.\n", (hpd_state==1)?"plug":"unplug");
+     // osd2 freescale enable,   the logo is shown on osd2, reset freescale.
+     value = aml_read_reg32(P_VPP_OSD_SC_CTRL0) & 0xb;
+diff -urN a/drivers/amlogic/display/osd/osd_hw.c b/drivers/amlogic/display/osd/osd_hw.c
+--- a/drivers/amlogic/display/osd/osd_hw.c
++++ b/drivers/amlogic/display/osd/osd_hw.c
+@@ -1383,6 +1383,15 @@
+ 				    osd_hw.mode_3d[index].origin_scale.v_enable);
+ 	}
+ }
++/* The update_func pointers are set in osd_init_hw(), do not use the OSD
++ * before that (e.g. from the HDMI plug detection thread during boot) */
++int osd_hw_is_ready(int index)
++{
++	if (index < 0 || index >= HW_OSD_COUNT)
++		return 0;
++	return osd_hw.reg[index][OSD_ENABLE].update_func != NULL;
++}
++
+ void osd_enable_hw(int enable , int index)
+ {
+ 	osd_hw.enable[index] = enable;
+diff -urN a/include/linux/amlogic/osd/osd_hw.h b/include/linux/amlogic/osd/osd_hw.h
+--- a/include/linux/amlogic/osd/osd_hw.h
++++ b/include/linux/amlogic/osd/osd_hw.h
+@@ -235,6 +235,7 @@
+ extern void osd_set_prot_canvas_hw(u32 index, s32 x_start, s32 y_start, s32 x_end, s32 y_end);
+ extern void osd_setpal_hw(unsigned regno, unsigned red, unsigned green, unsigned blue, unsigned transp,int index);
+ extern void osd_enable_hw(int enable,int index );
++extern int osd_hw_is_ready(int index);
+ extern void osd_pan_display_hw(unsigned int xoffset, unsigned int yoffset,int index );
+ extern int osd_sync_request(u32 index, u32 yres,u32 xoffset ,u32 yoffset,s32 in_fence_fd);
+ extern s32  osd_wait_vsync_event(void);
