@@ -1,0 +1,32 @@
+--- a/drivers/amlogic/amports/vh264.c
++++ b/drivers/amlogic/amports/vh264.c
+@@ -266,6 +266,11 @@
+ static u32 sei_data_buffer;
+ static u32 sei_data_buffer_phys;
+ static ulong *sei_data_buffer_remap;
++/*
++ * The decoder firmware writes past USER_DATA_SIZE (8 bytes measured) and
++ * is only given the start address, so pad the allocation.
++ */
++#define SEI_ALLOC_SIZE  (16*1024)
+ 
+ #define MC_OFFSET_HEADER    0x0000
+ #define MC_OFFSET_DATA      0x1000
+@@ -2251,7 +2256,7 @@
+         vh264_amstream_dec_info = *pdata->sys_info;
+     }
+     if (0 == sei_data_buffer) {
+-        sei_data_buffer =  __get_free_pages(GFP_KERNEL, get_order(USER_DATA_SIZE));
++        sei_data_buffer =  __get_free_pages(GFP_KERNEL, get_order(SEI_ALLOC_SIZE));
+ 
+         if (!sei_data_buffer) {
+             printk("%s: Can not allocate sei_data_buffer\n", __FUNCTION__);
+@@ -2262,7 +2267,7 @@
+         sei_data_buffer_remap = ioremap_nocache(sei_data_buffer_phys, USER_DATA_SIZE);
+         if (!sei_data_buffer_remap) {
+             printk("%s: Can not remap sei_data_buffer\n", __FUNCTION__);
+-            free_pages(sei_data_buffer, get_order(USER_DATA_SIZE));
++            free_pages(sei_data_buffer, get_order(SEI_ALLOC_SIZE));
+ 
+             sei_data_buffer = 0;
+ 
