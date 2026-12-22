@@ -1,0 +1,23 @@
+--- a/drivers/amlogic/display/vout/tvconf.c
++++ b/drivers/amlogic/display/vout/tvconf.c
+@@ -1196,7 +1196,7 @@
+ #ifdef CONFIG_AML_VOUT_FRAMERATE_AUTOMATION
+ 
+ 	printk("vout [%s] return mode = %d, policy = %d!\n", __FUNCTION__, mode_by_user, fr_auto_policy);
+-	if( fr_auto_policy != 0 )
++	if( fr_auto_policy != 0 && mode_by_user != VMODE_INIT_NULL )
+ 	{
+ 		framerate_automation_set_mode(mode_by_user);
+ 	}
+--- a/drivers/amlogic/display/vout/vout_serve.c
++++ b/drivers/amlogic/display/vout/vout_serve.c
+@@ -190,6 +190,9 @@
+ 
+ 	amlog_mask_level(LOG_MASK_PARA,LOG_LEVEL_HIGH,"tvmode set to %s\n",name);
+ 
++	if(!name)
++		return ;
++
+ 	vmode=validate_vmode(name);
+ 	if(VMODE_MAX==vmode)
+ 	{
