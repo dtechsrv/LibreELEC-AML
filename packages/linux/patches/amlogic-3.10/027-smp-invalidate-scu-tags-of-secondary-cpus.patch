@@ -1,0 +1,18 @@
+--- a/arch/arm/mach-meson8/smp.c
++++ b/arch/arm/mach-meson8/smp.c
+@@ -190,6 +190,15 @@
+ 	for (i = 0; i < max_cpus; i++)
+ 		set_cpu_present(i, true);
+ 	/*
++	* After a warm reset the SCU tag RAM of the secondary CPUs still holds
++	* the state of the previous boot, and the bootloader invalidates only
++	* the ways of CPU0 (SCU Invalidate All = 0xf). The secondary CPUs are
++	* not running yet, so invalidate their ways (CPU1-3) before they join
++	* the coherency.
++	*/
++	__raw_writel(0xfff0, (void __iomem *) IO_PERIPH_BASE + 0x0c);
++
++	/*
+ 	* Initialise the SCU and wake up the secondary core using
+ 	* wakeup_secondary().
+ 	*/
