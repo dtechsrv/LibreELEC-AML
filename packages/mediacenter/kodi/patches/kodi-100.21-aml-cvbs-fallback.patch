@@ -1,0 +1,32 @@
+--- a/xbmc/utils/AMLUtils.cpp
++++ b/xbmc/utils/AMLUtils.cpp
+@@ -491,9 +491,8 @@
+   if (SysfsUtils::GetString(dcapfile, valstr) < 0)
+   {
+     if (SysfsUtils::GetString("/sys/class/amhdmitx/amhdmitx0/disp_cap", valstr) < 0)
+-      return false;
+-
+-    if (SysfsUtils::GetString("/sys/class/amhdmitx/amhdmitx0/vesa_cap", vesastr) == 0)
++      valstr.clear();
++    else if (SysfsUtils::GetString("/sys/class/amhdmitx/amhdmitx0/vesa_cap", vesastr) == 0)
+       valstr += "\n" + vesastr;
+   }
+   std::vector<std::string> probe_str = StringUtils::Split(valstr, "\n");
+@@ -524,6 +523,17 @@
+       }
+     }
+   }
++
++  // no HDMI / empty mode list: fall back to 480cvbs if the kernel command line
++  // has cvbsmode=480cvbs (NTSC), otherwise to 576cvbs (PAL)
++  if (resolutions.empty())
++  {
++    std::string cmdline;
++    SysfsUtils::GetString("/proc/cmdline", cmdline);
++    if (aml_mode_to_resolution(cmdline.find("cvbsmode=480cvbs") != std::string::npos ? "480cvbs" : "576cvbs", &res))
++      resolutions.push_back(res);
++  }
++
+   return resolutions.size() > 0;
+ }
+ 
