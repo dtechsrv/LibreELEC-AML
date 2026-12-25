@@ -102,3 +102,6 @@ echo rm default > /sys/class/vfm/map
 echo add default decoder ppmgr deinterlace amvideo > /sys/class/vfm/map
 
 echo 1 > /sys/devices/system/cpu/cpufreq/ondemand/io_is_busy
+
+# Bypass deinterlace for progressive video (fix seek freeze issue)
+echo 1 > /sys/module/di/parameters/bypass_prog
