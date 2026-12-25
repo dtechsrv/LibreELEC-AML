@@ -1,0 +1,44 @@
+diff --git a/arch/arm/mach-meson6/hdmi_tx_hw/hdmi_tx_cec_hw.c b/arch/arm/mach-meson6/hdmi_tx_hw/hdmi_tx_cec_hw.c
+--- a/arch/arm/mach-meson6/hdmi_tx_hw/hdmi_tx_cec_hw.c
++++ b/arch/arm/mach-meson6/hdmi_tx_hw/hdmi_tx_cec_hw.c
+@@ -110,6 +110,8 @@ int cec_ll_rx( unsigned char *msg, unsig
+ 
+     if (1 != hdmi_rd_reg(CEC0_BASE_ADDR+CEC_RX_NUM_MSG))
+     {
++        printk("cec: rx dropped, %d messages buffered\n",
++               hdmi_rd_reg(CEC0_BASE_ADDR+CEC_RX_NUM_MSG));
+         hdmi_wr_reg(CEC0_BASE_ADDR + CEC_RX_MSG_CMD,  RX_ACK_CURRENT);
+         hdmi_wr_reg(CEC0_BASE_ADDR + CEC_RX_MSG_CMD,  RX_NO_OP);
+         return -1;
+@@ -256,6 +258,7 @@ static int cec_ll_tx_once(const unsigned
+     unsigned int ret = 0xf;
+     unsigned int n;
+     int pos;
++    unsigned long timeout;
+ 
+     cec_tx_start = 1;
+     cec_rx_start = 1;
+@@ -273,6 +276,13 @@ static int cec_ll_tx_once(const unsigned
+     hdmi_wr_reg(CEC0_BASE_ADDR+CEC_TX_MSG_CMD, TX_REQ_CURRENT);//TX_REQ_NEXT
+     msleep(len * 24 + 5);
+ 
++    /* The frame takes longer if the bus is busy or the hardware retransmits
++     * it, so wait for the result instead of treating it as a failure */
++    timeout = jiffies + msecs_to_jiffies(1000);
++    while ((hdmi_rd_reg(CEC0_BASE_ADDR+CEC_TX_MSG_STATUS) == TX_BUSY) &&
++           time_before(jiffies, timeout))
++        msleep(5);
++
+     ret = hdmi_rd_reg(CEC0_BASE_ADDR+CEC_TX_MSG_STATUS);
+ 
+     printk("cec TX status: rx: 0x%x; tx: 0x%x\n", hdmi_rd_reg(CEC0_BASE_ADDR+CEC_RX_MSG_STATUS), hdmi_rd_reg(CEC0_BASE_ADDR+CEC_TX_MSG_STATUS));
+@@ -324,7 +334,8 @@ int cec_ll_tx(const unsigned char *msg,
+         ret = cec_ll_tx_once(msg, len);
+         cec_repeat_flag = ret;
+         repeat ++;
+-        if (repeat > 1)
++        /* the reset also drops pending RX data, don't do it after a success */
++        if ((ret == 0) && (repeat > 1))
+             cec_hw_reset();
+     } while ((ret == 0) && (repeat < 3));
+ 
