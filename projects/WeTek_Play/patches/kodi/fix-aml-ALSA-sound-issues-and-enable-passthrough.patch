@@ -1,8 +1,15 @@
 diff --git a/xbmc/cores/AudioEngine/Sinks/AESinkALSA.cpp b/xbmc/cores/AudioEngine/Sinks/AESinkALSA.cpp
-index 878f772..f432f72 100644
 --- a/xbmc/cores/AudioEngine/Sinks/AESinkALSA.cpp
 +++ b/xbmc/cores/AudioEngine/Sinks/AESinkALSA.cpp
-@@ -73,6 +73,17 @@ static unsigned int ALSASampleRateList[] =
+@@ -27,6 +27,7 @@
+ #include "settings/SettingsComponent.h"
+ #if defined(HAS_LIBAMCODEC)
+ #include "utils/AMLUtils.h"
++#include "utils/SysfsUtils.h"
+ #endif
+ 
+ #ifdef TARGET_POSIX
+@@ -73,6 +74,17 @@ static unsigned int ALSASampleRateList[]
    0
  };
  
@@ -20,7 +27,37 @@ index 878f772..f432f72 100644
  CAESinkALSA::CAESinkALSA() :
    m_pcm(NULL)
  {
-@@ -632,6 +643,27 @@ bool CAESinkALSA::InitializeHW(const ALSAConfig &inconfig, ALSAConfig &outconfig
+@@ -506,6 +518,29 @@ bool CAESinkALSA::Initialize(AEAudioForm
+   if (aml_present())
+   {
+     aml_set_audio_passthrough(m_passthrough);
++
++    // tell the sound driver the format before the device is prepared, so the
++    // signalling changes together with the data
++    int digital_codec = 0;
++    if (m_passthrough)
++    {
++      switch (format.m_streamInfo.m_type)
++      {
++        case CAEStreamInfo::STREAM_TYPE_AC3:
++          digital_codec = 2;
++          break;
++        case CAEStreamInfo::STREAM_TYPE_DTS_512:
++        case CAEStreamInfo::STREAM_TYPE_DTS_1024:
++        case CAEStreamInfo::STREAM_TYPE_DTS_2048:
++        case CAEStreamInfo::STREAM_TYPE_DTSHD_CORE:
++        case CAEStreamInfo::STREAM_TYPE_DTSHD:
++          digital_codec = 3;
++          break;
++        default:
++          break;
++      }
++    }
++    SysfsUtils::SetInt("/sys/class/audiodsp/digital_codec", digital_codec);
+   }
+ #endif
+ 
+@@ -632,6 +667,27 @@ bool CAESinkALSA::InitializeHW(const ALS
    snd_pcm_hw_params_set_access(m_pcm, hw_params, SND_PCM_ACCESS_RW_INTERLEAVED);
  
    unsigned int sampleRate   = inconfig.sampleRate;
@@ -48,7 +85,7 @@ index 878f772..f432f72 100644
    snd_pcm_hw_params_set_rate_near    (m_pcm, hw_params, &sampleRate, NULL);
  
    unsigned int channelCount = inconfig.channels;
-@@ -730,12 +762,22 @@ bool CAESinkALSA::InitializeHW(const ALSAConfig &inconfig, ALSAConfig &outconfig
+@@ -730,12 +786,22 @@ bool CAESinkALSA::InitializeHW(const ALS
    periodSize  = std::min(periodSize, (snd_pcm_uframes_t) sampleRate / 20);
    bufferSize  = std::min(bufferSize, (snd_pcm_uframes_t) sampleRate / 5);
  
@@ -71,7 +108,7 @@ index 878f772..f432f72 100644
    CLog::Log(LOGDEBUG, "CAESinkALSA::InitializeHW - Request: periodSize %lu, bufferSize %lu", periodSize, bufferSize);
  
    snd_pcm_hw_params_copy(hw_params_copy, hw_params); // copy what we have and is already working
-@@ -1358,6 +1400,12 @@ void CAESinkALSA::EnumerateDevice(AEDeviceInfoList &list, const std::string &dev
+@@ -1358,6 +1424,12 @@ void CAESinkALSA::EnumerateDevice(AEDevi
      if (snd_card_get_name(cardNr, &cardName) == 0)
        info.m_displayName = cardName;
  

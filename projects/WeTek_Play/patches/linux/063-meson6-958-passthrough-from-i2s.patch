@@ -1,0 +1,19 @@
+--- a/sound/soc/aml/m6/aml_pcm.c
++++ b/sound/soc/aml/m6/aml_pcm.c
+@@ -540,10 +540,13 @@ static void aml_hw_iec958_init(struct sn
+ 	  printk("iec958 mode %s\n",(I2S_MODE == AIU_I2S_MODE_PCM32)?"PCM32":((I2S_MODE == AIU_I2S_MODE_PCM24)?"PCM24":"PCM16"));
+ 	}
+ 
++	/* AC3/DTS passthrough: the bitstream arrives in the I2S buffer, as there is
++	 * no separate S/PDIF PCM device on Meson6, only the channel status differs */
+ 	if(IEC958_MODE == AIU_958_MODE_PCM16 || IEC958_MODE == AIU_958_MODE_PCM24 ||
+-	  IEC958_MODE == AIU_958_MODE_PCM32){
+-	    set.chan_stat->chstat0_l = 0x0100;
+-		set.chan_stat->chstat0_r = 0x0100;
++	  IEC958_MODE == AIU_958_MODE_PCM32 ||
++	  IEC958_mode_codec == 2 || IEC958_mode_codec == 3){
++		set.chan_stat->chstat0_l = IEC958_mode_codec ? 0x1902 : 0x0100;
++		set.chan_stat->chstat0_r = IEC958_mode_codec ? 0x1902 : 0x0100;
+         start = (aml_pcm_playback_phy_start_addr);
+         size = aml_pcm_playback_phy_end_addr - aml_pcm_playback_phy_start_addr;
+ 		audio_set_958outbuf(start, size, 0);
