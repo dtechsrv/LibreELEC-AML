@@ -1,13 +1,14 @@
 diff -urN a/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c b/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c
 --- a/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c
 +++ b/drivers/amlogic/display/aml_logo/logo_display/output_dev_osd.c
-@@ -217,6 +217,12 @@
+@@ -217,6 +217,13 @@
          return 0;    //  MID
      }
  
 +    // The OSD driver is not initialized yet, try again at the next hpd event
 +    // (the logo driver sets the mode later anyway)
 +    if(!osd_hw_is_ready(plogo->para.output_dev_type)) {
++        printk("hdmi detect: osd not ready, skip hpd %d\n", hpd_state);
 +        return 1;
 +    }
 +

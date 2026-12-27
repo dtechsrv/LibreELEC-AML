@@ -11,12 +11,14 @@
  	}
 --- a/drivers/amlogic/display/vout/vout_serve.c
 +++ b/drivers/amlogic/display/vout/vout_serve.c
-@@ -190,6 +190,9 @@
+@@ -190,6 +190,11 @@
  
  	amlog_mask_level(LOG_MASK_PARA,LOG_LEVEL_HIGH,"tvmode set to %s\n",name);
  
-+	if(!name)
++	if(!name) {
++		printk("vout: NULL tv mode name, ignored\n");
 +		return ;
++	}
 +
  	vmode=validate_vmode(name);
  	if(VMODE_MAX==vmode)
