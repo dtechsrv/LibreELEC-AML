@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..bc675bd
 --- /dev/null
 +++ b/arch/arm/boot/dts/amlogic/meson8_k200_2G.dtd
-@@ -0,0 +1,1995 @@
+@@ -0,0 +1,1996 @@
 +/dts-v1/;
 +/// ***************************************************************************************\n
 +//$$ PROJECT="meson8"
@@ -1043,7 +1043,8 @@ index 0000000..bc675bd
 +        trip_point=<70 1608001 1608001 511 511 3 5
 +                    80 1200001 1200001 435 435 2 4
 +                    90  800001 800001  328 328 2 3
-+                    260 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff>;
++                    100 800001 800001  182 182 2 1
++                    110 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff>;
 +		cpu_cali_a=<0>;
 +		idle_interval=<1000>;
 +        use_virtual_thermal;
