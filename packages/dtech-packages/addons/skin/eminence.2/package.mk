@@ -2,7 +2,7 @@
 # Copyright (C) 2026-present Gabor Dee (dee.gabor@gmail.com)
 
 PKG_NAME="eminence.2"
-PKG_VERSION="3.0.6"
+PKG_VERSION="3.0.7"
 PKG_REV="100"
 PKG_ARCH="any"
 PKG_LICENSE="CC-NC-SA 3.0"
