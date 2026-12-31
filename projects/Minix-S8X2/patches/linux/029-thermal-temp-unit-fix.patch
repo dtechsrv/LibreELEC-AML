@@ -1,0 +1,25 @@
+--- a/arch/arm/mach-meson8/thermal.c
++++ b/arch/arm/mach-meson8/thermal.c
+@@ -73,9 +73,9 @@
+ 		ret=get_adc_sample(6);
+ 		if(ret>=0){
+ 			if(IS_MESON_M8_CPU)
+-				tempa=(18*(ret-temps->adc_efuse)*10000)/1024/10/85+27;
++				tempa=(18*(ret-temps->adc_efuse)*10000)/1024*100/85+27000;
+ 			if(IS_MESON_M8M2_CPU)
+-				tempa=(10*(ret-temps->adc_efuse))/32+27;
++				tempa=(10000*(ret-temps->adc_efuse))/32+27000;
+ 			ret=tempa;
+ 		}
+ 	}
+--- a/drivers/amlogic/thermal/amlogic_thermal.c
++++ b/drivers/amlogic/thermal/amlogic_thermal.c
+@@ -667,7 +667,7 @@
+     if (trim_flag) {
+ 	    *temp = (unsigned long)get_cpu_temp();
+     } else if (virtual_thermal_en) {
+-	    *temp = aml_cal_virtual_temp();
++	    *temp = aml_cal_virtual_temp() * 1000;
+     } else {
+         *temp = 45000;                  // fix cpu temperature to 45 if not trimed && disable virtual thermal
+     }
