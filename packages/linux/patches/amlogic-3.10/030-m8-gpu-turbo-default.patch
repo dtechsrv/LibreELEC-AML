@@ -1,0 +1,11 @@
+--- a/drivers/amlogic/gpu/mali/platform/meson_m450/platform_m8.c
++++ b/drivers/amlogic/gpu/mali/platform/meson_m450/platform_m8.c
+@@ -33,7 +33,7 @@
+  */
+ 
+ #define CFG_PP 6
+-#define CFG_CLOCK 3
++#define CFG_CLOCK 4
+ #define CFG_MIN_PP 1
+ #define CFG_MIN_CLOCK 0
+ 
