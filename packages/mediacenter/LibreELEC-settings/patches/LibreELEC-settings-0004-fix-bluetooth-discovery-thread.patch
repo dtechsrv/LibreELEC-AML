@@ -1,0 +1,124 @@
+--- a/src/resources/lib/modules/bluetooth.py
++++ b/src/resources/lib/modules/bluetooth.py
+@@ -32,6 +32,7 @@ class bluetooth:
+             self.oe = oeMain
+             self.visible = False
+             self.listItems = {}
++            self.found_devices = frozenset()
+             self.dbusBluezAdapter = None
+             self.oe.dbg_log('bluetooth::__init__', 'exit_function', 0)
+         except Exception, e:
+@@ -376,11 +377,26 @@ class bluetooth:
+             remove = [entry for entry in self.listItems]
+             for entry in remove:
+                 del self.listItems[entry]
++            self.found_devices = frozenset()
+             self.oe.dbg_log('bluetooth::clear_list', 'exit_function', 0)
+         except Exception, e:
+             self.oe.dbg_log('bluetooth::clear_list', 'ERROR: (' + repr(e) + ')', 4)
+ 
+     def menu_connections(self, focusItem=None):
++        try:
++            if self.oe.is_busy() or not hasattr(self.oe, 'winOeMain') or not self.oe.winOeMain.visible:
++                return 0
++            self.discover_devices()
++            if self.dbusBluezAdapter != None and (not hasattr(self, 'discovery_thread') or self.discovery_thread.stopped):
++                if hasattr(self, 'discovery_thread') and self.discovery_thread.stopped:
++                    del self.discovery_thread
++                self.start_discovery()
++                self.discovery_thread = discoveryThread(self.oe)
++                self.discovery_thread.start()
++        except Exception, e:
++            self.oe.dbg_log('bluetooth::menu_connections', 'ERROR: (' + repr(e) + ')', 4)
++
++    def discover_devices(self):
+         try:
+             if self.oe.is_busy():
+                 return 0
+@@ -408,16 +424,6 @@ class bluetooth:
+                 self.oe.dbg_log('bluetooth::menu_connections', 'exit_function (No Adapter Powered)', 0)
+                 return
+             self.oe.winOeMain.getControl(1301).setLabel(self.oe._(32339))
+-            if not hasattr(self, 'discovery_thread'):
+-                self.start_discovery()
+-                self.discovery_thread = discoveryThread(self.oe)
+-                self.discovery_thread.start()
+-            else:
+-                if self.discovery_thread.stopped:
+-                    del self.discovery_thread
+-                    self.start_discovery()
+-                    self.discovery_thread = discoveryThread(self.oe)
+-                    self.discovery_thread.start()
+             dictProperties = {}
+ 
+             # type 1=int, 2=string, 3=array, 4=bool
+@@ -455,11 +461,12 @@ class bluetooth:
+ 
+             rebuildList = 0
+             self.dbusDevices = self.get_devices()
+-            for dbusDevice in self.dbusDevices:
++            found_devices = frozenset(self.dbusDevices)
++            if found_devices != self.found_devices:
+                 rebuildList = 1
+                 self.oe.winOeMain.getControl(int(self.oe.listObject['btlist'])).reset()
+                 self.clear_list()
+-                break
++                self.found_devices = found_devices
+             for dbusDevice in self.dbusDevices:
+                 dictProperties = {}
+                 apName = ''
+@@ -491,10 +498,10 @@ class bluetooth:
+                 if rebuildList == 1:
+                     self.listItems[dbusDevice] = self.oe.winOeMain.addConfigItem(apName, dictProperties, self.oe.listObject['btlist'])
+                 else:
+-                    if self.listItems[dbusDevice] != None:
++                    if self.listItems.get(dbusDevice) != None:
+                         self.listItems[dbusDevice].setLabel(apName)
+                         for dictProperty in dictProperties:
+-                            self.listItems[dbusDevice].setProperty(dictProperty, dictProperties[dictProperty])
++                            self.listItems[dbusDevice].setProperty(dictProperty, unicode(dictProperties[dictProperty]))
+             self.oe.dbg_log('bluetooth::menu_connections', 'exit_function', 0)
+         except Exception, e:
+             self.oe.dbg_log('bluetooth::menu_connections', 'ERROR: (' + repr(e) + ')', 4)
+@@ -774,7 +781,7 @@ class bluetooth:
+                     if path == self.parent.pinkey_window.device:
+                         self.parent.close_pinkey_window()
+                 if self.parent.visible:
+-                    self.parent.menu_connections()
++                    self.parent.discover_devices()
+                 self.oe.dbg_log('bluetooth::monitor::InterfacesAdded', 'exit_function', 0)
+             except Exception, e:
+                 self.oe.dbg_log('bluetooth::monitor::InterfacesAdded', 'ERROR: (' + repr(e) + ')', 4)
+@@ -787,7 +794,7 @@ class bluetooth:
+                 if 'org.bluez.Adapter1' in interfaces:
+                     self.parent.dbusBluezAdapter = None
+                 if self.parent.visible and not hasattr(self.parent, 'discovery_thread'):
+-                    self.parent.menu_connections()
++                    self.parent.discover_devices()
+                 self.oe.dbg_log('bluetooth::monitor::InterfacesRemoved', 'exit_function', 0)
+             except Exception, e:
+                 self.oe.dbg_log('bluetooth::monitor::InterfacesRemoved', 'ERROR: (' + repr(e) + ')', 4)
+@@ -825,7 +832,7 @@ class bluetooth:
+                             if prop in properties:
+                                 self.parent.listItems[path].setProperty(unicode(prop), unicode(changed[prop]))
+                     else:
+-                        self.parent.menu_connections()
++                        self.parent.discover_devices()
+                 self.oe.dbg_log('bluetooth::monitor::PropertiesChanged', 'exit_function', 0)
+             except Exception, e:
+                 self.oe.dbg_log('bluetooth::monitor::PropertiesChanged', 'ERROR: (' + repr(e) + ')', 4)
+@@ -1108,11 +1115,10 @@ class discoveryThread(threading.Thread):
+             self.oe.dbg_log('bluetooth::discoveryThread::run', 'enter_function', 0)
+             while not self.stopped and not xbmc.abortRequested:
+                 current_time = time.time()
+-                if current_time > self.last_run + 5:
+-                    if self.main_menu.getSelectedItem().getProperty('modul') != 'bluetooth' or not hasattr(self.oe.dictModules['bluetooth'], 'discovery_thread'):
+-                        self.oe.dictModules['bluetooth'].menu_connections(None)
++                if self.main_menu.getSelectedItem().getProperty('modul') == 'bluetooth' and current_time > self.last_run + 5:
++                    self.oe.dictModules['bluetooth'].discover_devices()
+                     self.last_run = current_time
+-                if self.main_menu.getSelectedItem().getProperty('modul') != 'bluetooth':
++                elif self.main_menu.getSelectedItem().getProperty('modul') != 'bluetooth':
+                     self.stop()
+                 time.sleep(1)
+             self.oe.dbg_log('bluetooth::discoveryThread::run', 'exit_function', 0)

@@ -7,7 +7,7 @@ index 60a6864..b1a6a7e 100644
  
  ADDON_NAME=service.libreelec.settings
 -ADDON_VERSION=9.0.0
-+ADDON_VERSION=9.2.1.103
++ADDON_VERSION=9.2.1.104
  DISTRONAME:=LibreELEC
  
  SHELL=/bin/bash
@@ -15,8 +15,11 @@ diff --git a/changelog.txt b/changelog.txt
 index 6b8744b..aa39c3b 100644
 --- a/changelog.txt
 +++ b/changelog.txt
-@@ -1 +1,12 @@
+@@ -1 +1,15 @@
 -changelog: https://github.com/LibreELEC/service.libreelec.settings
++104
++- Improve bluetooth device discovery handling
++
 +103
 +- Change update channel to HTTPS protocol
 +
