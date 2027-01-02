@@ -1,0 +1,10 @@
+--- a/drivers/amlogic/wifi/broadcm_40181/Makefile
++++ b/drivers/amlogic/wifi/broadcm_40181/Makefile
+@@ -30,6 +30,7 @@
+ dhd-objs += $(DHDOFILES)
+ 
+ DHDCFLAGS += -DCUSTOMER_HW_AMLOGIC
++DHDCFLAGS += -DBCMFASTPATH= -DBCMFASTPATH_HOST=
+ 
+ ifeq ($(CONFIG_MACH_ODROID_4210),y)
+ DHDOFILES += dhd_gpio.o
